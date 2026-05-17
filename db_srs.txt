@@ -1,0 +1,450 @@
+
+-- OTT STREAMING PLATFORM DATABASE SOLUTION
+
+
+CREATE DATABASE ott_platform;
+USE ott_platform;
+
+
+-- 1. USERS TABLE
+
+CREATE TABLE Users (
+    user_id INT PRIMARY KEY AUTO_INCREMENT,
+    full_name VARCHAR(100) NOT NULL,
+    email VARCHAR(150) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    phone VARCHAR(15) UNIQUE,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    status VARCHAR(20) DEFAULT 'ACTIVE'
+);
+
+
+-- 2. SUBSCRIPTION PLANS TABLE
+
+
+CREATE TABLE Subscription_Plans (
+    plan_id INT PRIMARY KEY AUTO_INCREMENT,
+    plan_name VARCHAR(50) NOT NULL UNIQUE,
+    price DECIMAL(8,2) NOT NULL,
+    duration_days INT NOT NULL,
+    video_quality VARCHAR(20) NOT NULL
+);
+
+-- 3. USER SUBSCRIPTIONS TABLE
+
+
+CREATE TABLE User_Subscriptions (
+    subscription_id INT PRIMARY KEY AUTO_INCREMENT,
+    user_id INT NOT NULL,
+    plan_id INT NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    status VARCHAR(20) DEFAULT 'ACTIVE',
+
+    FOREIGN KEY (user_id) REFERENCES Users(user_id),
+    FOREIGN KEY (plan_id) REFERENCES Subscription_Plans(plan_id)
+);
+
+
+-- 4. CONTENT TABLE
+
+
+CREATE TABLE Content (
+    content_id INT PRIMARY KEY AUTO_INCREMENT,
+    title VARCHAR(200) NOT NULL,
+    description TEXT,
+    release_year INT,
+    content_type VARCHAR(20) NOT NULL,
+    age_rating VARCHAR(10),
+    language VARCHAR(50),
+    duration_minutes INT,
+    rating DECIMAL(3,1),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+
+-- 5. GENRES TABLE
+
+
+CREATE TABLE Genres (
+    genre_id INT PRIMARY KEY AUTO_INCREMENT,
+    genre_name VARCHAR(50) UNIQUE NOT NULL
+);
+
+
+-- 6. CONTENT GENRE TABLE
+
+
+CREATE TABLE Content_Genre (
+    content_id INT,
+    genre_id INT,
+
+    FOREIGN KEY (content_id) REFERENCES Content(content_id),
+    FOREIGN KEY (genre_id) REFERENCES Genres(genre_id)
+);
+
+
+-- 7. WATCH HISTORY TABLE
+
+
+CREATE TABLE Watch_History (
+    history_id INT PRIMARY KEY AUTO_INCREMENT,
+    user_id INT NOT NULL,
+    content_id INT NOT NULL,
+    watch_time INT,
+    watched_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (user_id) REFERENCES Users(user_id),
+    FOREIGN KEY (content_id) REFERENCES Content(content_id)
+);
+
+
+-- 8. PAYMENTS TABLE
+
+
+CREATE TABLE Payments (
+    payment_id INT PRIMARY KEY AUTO_INCREMENT,
+    user_id INT NOT NULL,
+    subscription_id INT NOT NULL,
+    amount DECIMAL(8,2) NOT NULL,
+    payment_method VARCHAR(50) NOT NULL,
+    payment_status VARCHAR(20) DEFAULT 'SUCCESS',
+    payment_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (user_id) REFERENCES Users(user_id),
+    FOREIGN KEY (subscription_id) REFERENCES User_Subscriptions(subscription_id)
+);
+
+
+-- STORED PROCEDURES
+
+
+-- Register New User
+DELIMITER //
+
+CREATE PROCEDURE RegisterUser(
+    IN p_name VARCHAR(100),
+    IN p_email VARCHAR(150),
+    IN p_password VARCHAR(255),
+    IN p_phone VARCHAR(15)
+)
+BEGIN
+    INSERT INTO Users(full_name,email,password,phone)
+    VALUES(p_name,p_email,p_password,p_phone);
+END //
+
+DELIMITER ;
+
+
+DELIMITER //
+
+CREATE PROCEDURE AddSubscriptionPlan(
+    IN p_name VARCHAR(50),
+    IN p_price DECIMAL(8,2),
+    IN p_days INT,
+    IN p_quality VARCHAR(20)
+)
+BEGIN
+    INSERT INTO Subscription_Plans
+    (plan_name,price,duration_days,video_quality)
+    VALUES(p_name,p_price,p_days,p_quality);
+END //
+
+DELIMITER;
+
+DELIMITER //
+
+CREATE PROCEDURE AddContent(
+    IN p_title VARCHAR(200),
+    IN p_description TEXT,
+    IN p_year INT,
+    IN p_type VARCHAR(20),
+    IN p_rating DECIMAL(3,1)
+)
+BEGIN
+    INSERT INTO Content
+    (title,description,release_year,content_type,rating)
+    VALUES(p_title,p_description,p_year,p_type,p_rating);
+END //
+
+DELIMITER ;
+
+-- Add Watch History
+DELIMITER //
+
+CREATE PROCEDURE AddWatchHistory(
+    IN p_user INT,
+    IN p_content INT,
+    IN p_watch_time INT
+)
+BEGIN
+    INSERT INTO Watch_History(user_id,content_id,watch_time)
+    VALUES(p_user,p_content,p_watch_time);
+END //
+
+DELIMITER ;
+
+-- Record Payment
+DELIMITER //
+
+CREATE PROCEDURE RecordPayment(
+    IN p_user INT,
+    IN p_subscription INT,
+    IN p_amount DECIMAL(8,2),
+    IN p_method VARCHAR(50)
+)
+BEGIN
+    INSERT INTO Payments
+    (user_id,subscription_id,amount,payment_method)
+    VALUES(p_user,p_subscription,p_amount,p_method);
+END //
+
+DELIMITER ;
+
+-- Cancel Subscription
+DELIMITER //
+
+CREATE PROCEDURE CancelSubscription(
+    IN p_subscription_id INT
+)
+BEGIN
+    UPDATE User_Subscriptions
+    SET status='CANCELLED'
+    WHERE subscription_id=p_subscription_id;
+END //
+
+DELIMITER ;
+
+
+-- Get Total Revenue
+DELIMITER //
+
+CREATE FUNCTION GetTotalRevenue()
+RETURNS DECIMAL(10,2)
+DETERMINISTIC
+BEGIN
+    DECLARE total DECIMAL(10,2);
+
+    SELECT SUM(amount)
+    INTO total
+    FROM Payments;
+
+    RETURN total;
+END //
+
+DELIMITER ;
+
+-- Count User Subscriptions
+DELIMITER //
+
+CREATE FUNCTION CountUserSubscriptions(p_user_id INT)
+RETURNS INT
+DETERMINISTIC
+BEGIN
+    DECLARE total INT;
+
+    SELECT COUNT(*)
+    INTO total
+    FROM User_Subscriptions
+    WHERE user_id = p_user_id;
+
+    RETURN total;
+END //
+
+DELIMITER ;
+
+-- Check Subscription Status
+DELIMITER //
+
+CREATE FUNCTION CheckSubscriptionStatus(p_subscription_id INT)
+RETURNS VARCHAR(20)
+DETERMINISTIC
+BEGIN
+    DECLARE sub_status VARCHAR(20);
+
+    SELECT status
+    INTO sub_status
+    FROM User_Subscriptions
+    WHERE subscription_id = p_subscription_id;
+
+    RETURN sub_status;
+END //
+
+DELIMITER ;
+
+-- Get Total Views Of Content
+DELIMITER //
+
+CREATE FUNCTION GetContentViews(p_content_id INT)
+RETURNS INT
+DETERMINISTIC
+BEGIN
+    DECLARE total_views INT;
+
+    SELECT COUNT(*)
+    INTO total_views
+    FROM Watch_History
+    WHERE content_id = p_content_id;
+
+    RETURN total_views;
+END //
+
+DELIMITER ;
+
+
+-- High Rated Content View
+CREATE VIEW High_Rated_Content AS
+SELECT *
+FROM Content
+WHERE rating >= 8.0;
+
+-- User Subscription Details View
+CREATE VIEW User_Subscription_Details AS
+SELECT 
+    u.full_name,
+    u.email,
+    sp.plan_name,
+    us.start_date,
+    us.end_date,
+    us.status
+FROM Users u
+JOIN User_Subscriptions us
+ON u.user_id = us.user_id
+JOIN Subscription_Plans sp
+ON sp.plan_id = us.plan_id;
+
+-- Revenue Summary View
+CREATE VIEW Revenue_Summary AS
+SELECT 
+    payment_method,
+    SUM(amount) AS total_revenue
+FROM Payments
+GROUP BY payment_method;
+
+
+-- Fetch All Users
+SELECT * FROM Users;
+
+-- Update User
+UPDATE Users
+SET full_name='Ritesh'
+WHERE user_id=1;
+
+-- Delete User
+DELETE FROM Users
+WHERE user_id=1;
+
+-- Count Total Users
+SELECT COUNT(*) AS total_users
+FROM Users;
+
+
+-- Update Content
+UPDATE Content
+SET title='New Movie'
+WHERE content_id=1;
+
+-- Delete Content
+DELETE FROM Content
+WHERE content_id=1;
+
+-- Fetch Content Sorted By Rating
+SELECT *
+FROM Content
+ORDER BY rating DESC;
+
+-- Find Content Released After 2020
+SELECT *
+FROM Content
+WHERE release_year > 2020;
+
+
+-- Fetch Subscription Details Of User
+SELECT 
+    u.full_name,
+    sp.plan_name,
+    us.start_date,
+    us.end_date
+FROM Users u
+JOIN User_Subscriptions us
+ON u.user_id = us.user_id
+JOIN Subscription_Plans sp
+ON us.plan_id = sp.plan_id;
+
+-- Fetch Active Subscribers
+SELECT *
+FROM User_Subscriptions
+WHERE status='ACTIVE';
+
+-- Count Users Per Plan
+SELECT 
+    plan_id,
+    COUNT(user_id) AS total_users
+FROM User_Subscriptions
+GROUP BY plan_id;
+
+-- Plans With More Than 10 Users
+SELECT 
+    plan_id,
+    COUNT(user_id) AS total_users
+FROM User_Subscriptions
+GROUP BY plan_id
+HAVING COUNT(user_id) > 10;
+
+
+-- Show Watch History Of User
+SELECT 
+    u.full_name,
+    c.title,
+    wh.watch_time
+FROM Watch_History wh
+JOIN Users u
+ON wh.user_id = u.user_id
+JOIN Content c
+ON wh.content_id = c.content_id;
+
+-- Count Total Views Per Content
+SELECT 
+    content_id,
+    COUNT(*) AS total_views
+FROM Watch_History
+GROUP BY content_id;
+
+-- Most Watched Content
+SELECT 
+    content_id,
+    COUNT(*) AS views
+FROM Watch_History
+GROUP BY content_id
+ORDER BY views DESC;
+
+
+-- Fetch Payment History
+SELECT 
+    p.payment_id,
+    u.full_name,
+    p.amount,
+    p.payment_method
+FROM Payments p
+JOIN Users u
+ON p.user_id = u.user_id;
+
+-- Revenue Per Plan
+SELECT 
+    sp.plan_name,
+    SUM(p.amount) AS revenue
+FROM Payments p
+JOIN User_Subscriptions us
+ON p.subscription_id = us.subscription_id
+JOIN Subscription_Plans sp
+ON us.plan_id = sp.plan_id
+GROUP BY sp.plan_name;
+
+-- Users Paying Above Average
+SELECT *
+FROM Payments
+WHERE amount >
+(
+    SELECT AVG(amount)
+    FROM Payments
+);
